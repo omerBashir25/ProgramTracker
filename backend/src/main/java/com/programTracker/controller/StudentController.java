@@ -10,12 +10,16 @@ import org.springframework.web.bind.annotation.*;
 import com.programTracker.repository.CourseRepository;
 //import org.springframework.beans.factory.annotation.Autowired;
  //import org.springframework.web.bind.annotation.*;
+import com.programTracker.dto.AvailableCoursesDTO;
 
  import com.programTracker.dto.StudentProgressDTO;
 import com.programTracker.service.StudentService;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
 
 @RestController
 @RequestMapping("/students")
@@ -76,4 +80,10 @@ public class StudentController {
      public StudentProgressDTO getStudentProgress(@PathVariable Integer id){
       return studentService.calculateProgress(id);
      }
+
+     @GetMapping("/{id}/available-courses")
+     public AvailableCoursesDTO getAvailableCoursesDTO(@PathVariable Integer id) {
+        return studentService.findAvailableCourses(id);
+     }
+     
 }

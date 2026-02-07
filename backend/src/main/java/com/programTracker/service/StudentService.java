@@ -9,6 +9,9 @@ import com.programTracker.model.Student;
 import com.programTracker.repository.RequirementGroupRepository;
 import com.programTracker.repository.StudentRepository;
 import org.springframework.stereotype.Service;
+import com.programTracker.dto.AvailableCoursesDTO;
+import com.programTracker.dto.AvailableCoursesDTO.CourseWithReason;
+import com.programTracker.repository.CoursePrerequisiteRepository;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,13 +23,15 @@ public class StudentService {
     
     private final StudentRepository studentRepository;
     private final RequirementGroupRepository requirementGroupRepository;
-    
+    private final CoursePrerequisiteRepository coursePrerequisiteRepository;
     // Constructor injection - only 2 repositories needed now!
     public StudentService(
             StudentRepository studentRepository,
-            RequirementGroupRepository requirementGroupRepository) {
+            RequirementGroupRepository requirementGroupRepository,
+            CoursePrerequisiteRepository coursePrerequisiteRepository) {
         this.studentRepository = studentRepository;
         this.requirementGroupRepository = requirementGroupRepository;
+        this.coursePrerequisiteRepository = coursePrerequisiteRepository;
     }
     
     /**
@@ -137,4 +142,87 @@ for (RequirementGroup group : groups) {
         
         return category;
     }
+
+    /**
+ * Find which courses a student can take next based on prerequisites
+ */
+public AvailableCoursesDTO findAvailableCourses(Integer studentId) {
+    // 1. Get student with completed courses
+    Student student = studentRepository.findById(studentId)
+            .orElseThrow(() -> new RuntimeException("Student not found"));
+    
+    // 2. Get completed course IDs
+    Set<String> completedCourseIds = student.getCompletedCourses().stream()
+            .map(Course::getCourseId)
+            .collect(Collectors.toSet());
+    
+    // 3. Get all requirement groups for the program
+    List<RequirementGroup> groups = requirementGroupRepository
+            .findByProgramId(student.getProgramId());
+    
+    // 4. Collect all courses from all groups
+    List<Course> allProgramCourses = new ArrayList<>();
+    for (RequirementGroup group : groups) {
+        List<Course> coursesInGroup = requirementGroupRepository
+                .findCoursesByGroupId(group.getGroupId());
+        allProgramCourses.addAll(coursesInGroup);
+    }
+    
+    // 5. Check each course for prerequisite satisfaction
+    List<CourseWithReason> availableCourses = new ArrayList<>();
+    List<CourseWithReason> blockedCourses = new ArrayList<>();
+    
+    for (Course course : allProgramCourses) {
+        // Skip if already completed
+        if (completedCourseIds.contains(course.getCourseId())) {
+            continue;
+        }
+        
+        // Get prerequisites for this course
+        List<String> prerequisites = coursePrerequisiteRepository
+                .findPrerequisitesByCourseId(course.getCourseId());
+        
+        // Check if ALL prerequisites are satisfied
+        List<String> missingPrereqs = new ArrayList<>();
+        for (String prereq : prerequisites) {
+            if (!completedCourseIds.contains(prereq)) {
+                missingPrereqs.add(prereq);
+            }
+        }
+        
+        // Create course info with reason
+        if (missingPrereqs.isEmpty()) {
+            // All prerequisites satisfied (or no prerequisites)
+            String reason = prerequisites.isEmpty() 
+                ? "No prerequisites required" 
+                : "Prerequisites satisfied: " + String.join(", ", prerequisites);
+            
+            availableCourses.add(new CourseWithReason(
+                    course.getCourseId(),
+                    course.getCourseName(),
+                    course.getCredits(),
+                    reason
+            ));
+        } else {
+            // Missing some prerequisites
+            String reason = "Missing prerequisites: " + String.join(", ", missingPrereqs);
+            
+            blockedCourses.add(new CourseWithReason(
+                    course.getCourseId(),
+                    course.getCourseName(),
+                    course.getCredits(),
+                    reason
+            ));
+        }
+    }
+    
+    // 6. Build and return DTO
+    AvailableCoursesDTO result = new AvailableCoursesDTO();
+    result.setStudentId(student.getStudentId());
+    result.setStudentName(student.getStudentName());
+    result.setAvailableCourses(availableCourses);
+    result.setBlockedCourses(blockedCourses);
+    
+    return result;
+}
 }
