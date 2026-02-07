@@ -11,6 +11,8 @@ import com.programTracker.repository.CourseRepository;
 //import org.springframework.beans.factory.annotation.Autowired;
  //import org.springframework.web.bind.annotation.*;
 
+ import com.programTracker.dto.StudentProgressDTO;
+import com.programTracker.service.StudentService;
 import java.util.List;
 import java.util.Set;
 import java.util.Map;
@@ -22,11 +24,12 @@ public class StudentController {
     
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
-
-    public StudentController(StudentRepository studentRepository, CourseRepository courseRepository) {
+    private final StudentService studentService;
+    
+    public StudentController(StudentRepository studentRepository, CourseRepository courseRepository, StudentService studentService) {
         this.studentRepository = studentRepository;
         this.courseRepository = courseRepository;
-        
+        this.studentService = studentService;
     }
     @GetMapping
     public List<Student> getAllStudents() {
@@ -67,5 +70,10 @@ public class StudentController {
          student.setTotalCredits(student.getTotalCredits()+course.getCredits());
             
             return studentRepository.save(student);
+     }
+
+     @GetMapping("{id}/progress")
+     public StudentProgressDTO getStudentProgress(@PathVariable Integer id){
+      return studentService.calculateProgress(id);
      }
 }
